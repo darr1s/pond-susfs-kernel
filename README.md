@@ -31,13 +31,15 @@ is verified by the `gate/` KMI-CRC check against this device's own modules befor
 - Wi-Fi fix: delete `common/android/abi_gki_protected_exports_aarch64` (SUSFS README step 11)
 - Output artifact: `Image`, `Image.gz`, `vmlinux.symvers`
 
-## How to run (GitHub Actions + Blacksmith free tier)
+## How to run (plain GitHub-hosted Actions, free)
 
-1. Create a **public** GitHub repo, push this directory.
-2. Install the **Blacksmith GitHub App** (blacksmith.sh) on the repo — free tier, no credit card, 3000 min/mo.
-3. The workflow uses **`blacksmith-8vcpu-ubuntu-2404`** (32 GB RAM, 160 GB disk) — the 4-vCPU size
-   (80 GB disk) is too small for the build's 80-GiB guard.
-4. Actions → **Build pond SUSFS kernel** → Run. Download the `kernel-images` artifact when green.
+Runs on a stock `ubuntu-24.04` runner (4 vCPU / 16 GB RAM). Disk is the only constraint, so the
+workflow builds on the big **`/mnt`** disk (~67 GB free) and frees preinstalled bloat off `/`.
+Public repo ⇒ unlimited free minutes.
+
+1. Push this directory to a **public** GitHub repo.
+2. Actions → **Build pond SUSFS kernel** → **Run workflow**.
+3. Download the `kernel-images` artifact when green.
 
 ## Then, locally (handled on the Mac over adb/fastboot)
 

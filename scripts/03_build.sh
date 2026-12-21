@@ -12,7 +12,10 @@ cd "$SRC"
 # --config=stamp matches the official target; SOURCE_DATE_EPOCH keeps it tidy.
 export SOURCE_DATE_EPOCH="$(cd common && git log -1 --pretty=%ct)"
 
-tools/bazel run --config=stamp \
+# Keep Bazel's (large) output tree on the big disk too, and cap RAM for a 16 GB runner.
+tools/bazel --output_user_root="${BAZEL_OUTPUT_ROOT:-$WORK/bazel}" \
+  run --config=stamp \
+  --local_ram_resources="${RAM_MB:-13000}" \
   //common:kernel_aarch64_dist -- --dist_dir="$OUT/dist"
 
 echo "== artifacts =="

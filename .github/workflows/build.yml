@@ -10,19 +10,29 @@ on:
 
 jobs:
   build:
-    # Blacksmith free tier: 8 vCPU / 32 GB RAM / 160 GB disk.
-    # (4 vCPU only has 80 GB disk and fails the 80-GiB build guard.)
-    runs-on: blacksmith-8vcpu-ubuntu-2404
-    timeout-minutes: 120
+    # Plain GitHub-hosted runner (no org / Blacksmith needed).
+    # 4 vCPU / 16 GB RAM. Disk is the constraint, so we build on /mnt (~67 GB free)
+    # and free the preinstalled bloat off / as insurance.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      WORK: /mnt/lake-build
+      BAZEL_OUTPUT_ROOT: /mnt/bazel
+      RAM_MB: "13000"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Show disk / mem
+      - name: Free disk space + prep /mnt
         run: |
-          df -h /
-          free -g
-          echo "nproc=$(nproc)"
+          echo "== before =="; df -h / /mnt
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /opt/hostedtoolcache/CodeQL /usr/local/.ghcup \
+                      /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          sudo docker image prune --all --force || true
+          sudo mkdir -p "$WORK" "$BAZEL_OUTPUT_ROOT"
+          sudo chown -R "$USER":"$USER" /mnt
+          echo "== after =="; df -h / /mnt; free -g; echo "nproc=$(nproc)"
 
       - name: Install host deps
         run: |
@@ -30,8 +40,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             git curl python3 python-is-python3 build-essential \
             bc bison flex libssl-dev libelf-dev zip unzip rsync ccache \
-            openssl avbtool || true
-          # repo launcher
+            openssl avbtool lz4 cpio || true
           mkdir -p "$HOME/bin"
           curl -sL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
           chmod +x "$HOME/bin/repo"
@@ -47,12 +56,11 @@ jobs:
         run: bash scripts/03_build.sh
 
       - name: KMI CRC gate vs this device's vendor modules
-        run: |
-          bash gate/gate_kmi_crc.sh "$HOME/lake-build/out/vmlinux.symvers" gate/data/pond_required_crcs.tsv
+        run: bash gate/gate_kmi_crc.sh "$WORK/out/vmlinux.symvers" gate/data/pond_required_crcs.tsv
 
       - name: Verify SukiSU/SUSFS present in Image
         run: |
-          IMG="$HOME/lake-build/out/Image"
+          IMG="$WORK/out/Image"
           strings "$IMG" | grep -m1 "Linux version" || true
           if strings "$IMG" | grep -qiE "susfs"; then echo "SUSFS strings present"; else echo "::warning::no susfs strings found in Image"; fi
 
@@ -61,7 +69,7 @@ jobs:
         with:
           name: kernel-images
           path: |
-            ~/lake-build/out/Image
-            ~/lake-build/out/Image.gz
-            ~/lake-build/out/vmlinux.symvers
+            /mnt/lake-build/out/Image
+            /mnt/lake-build/out/Image.gz
+            /mnt/lake-build/out/vmlinux.symvers
           if-no-files-found: error
