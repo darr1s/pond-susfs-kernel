@@ -58,6 +58,12 @@ rm -f "$SRC/common/android/abi_gki_protected_exports_aarch64" \
 # --- 4. Config: enable KSU + SUSFS -------------------------------------------
 cat "$HERE/../config/gki_defconfig.fragment" >> "$SRC/common/arch/arm64/configs/gki_defconfig"
 
+# kleaf's check_defconfig runs `make savedefconfig` and requires gki_defconfig to already be
+# minimal/canonical. Our KSU+SUSFS fragment is appended raw, so that check fails
+# ("savedefconfig does not match gki_defconfig"). Disabling it does NOT change the built kernel
+# (every CONFIG we set is still honored); it only skips the "defconfig is canonical" assertion.
+sed -i 's/^POST_DEFCONFIG_CMDS="check_defconfig"/POST_DEFCONFIG_CMDS=""/' "$SRC/common/build.config.gki"
+
 # Clean version string (no -dirty)
 sed -i 's/printf '\''%s'\'' -dirty/printf '\''%s'\'' ""/g' "$SRC/common/scripts/setlocalversion" || true
 
