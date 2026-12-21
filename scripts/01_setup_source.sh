@@ -24,10 +24,20 @@ git config --global user.email "ci@localhost"
 git config --global color.ui false
 
 repo init --depth=1 -u https://android.googlesource.com/kernel/manifest -b "$MANIFEST_BRANCH"
-repo sync -c -j"$(nproc)" --no-tags --optimized-fetch --fail-fast
 
-# Pin common/ exactly to the device's release tag.
+# The monthly branch "android15-6.6-2024-08" was DELETED upstream; only the tag
+# "android15-6.6-2024-08_r30" (= this device's kernel, commit c338a81f088c) remains.
+# Pin kernel/common to that tag with a local manifest (survives manifest re-sync).
+mkdir -p .repo/local_manifests
+cat > .repo/local_manifests/pin-common.xml <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <remove-project name="kernel/common" />
+  <project path="common" name="kernel/common" remote="aosp" revision="refs/tags/${GKI_TAG}" />
+</manifest>
+EOF
+
+repo sync -c -j"$(nproc)" --optimized-fetch --fail-fast
+
 cd "$SRC/common"
-git fetch --depth=1 origin "refs/tags/${GKI_TAG}:refs/tags/${GKI_TAG}"
-git checkout -f "$GKI_TAG"
 echo "common HEAD: $(git rev-parse HEAD)"   # expect c338a81f088c4205f15fa790ce3e78fab4c54b6e
