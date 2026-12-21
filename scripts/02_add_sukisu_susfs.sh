@@ -34,7 +34,14 @@ cp "$S"/kernel_patches/50_add_susfs_in_${SUSFS_BRANCH}.patch "$SRC/common/"
 cp "$S"/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch "$SRC/KernelSU/" || true
 
 cd "$SRC/common"
-patch -p1 < "50_add_susfs_in_${SUSFS_BRANCH}.patch"
+# Apply tolerantly: on 6.6.30 a few pure #include/extern hunks reject (context drift vs the
+# newer sublevel SUSFS targets); fix_susfs_rejects.py resolves them deterministically.
+patch -p1 --no-backup-if-mismatch < "50_add_susfs_in_${SUSFS_BRANCH}.patch" || \
+  echo "[i] some susfs hunks rejected — applying 6.6.30 fixups"
+python3 "$HERE/fix_susfs_rejects.py" "$SRC/common"
+if find "$SRC/common" -name '*.rej' | grep -q .; then
+  echo "[ERR] unresolved .rej remain:"; find "$SRC/common" -name '*.rej'; exit 1
+fi
 
 cd "$SRC/KernelSU"
 if patch -p1 --dry-run < 10_enable_susfs_for_ksu.patch >/dev/null 2>&1; then
