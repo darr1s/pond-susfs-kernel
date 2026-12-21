@@ -13,10 +13,13 @@ REPO="$(cd "$HERE/.." && pwd)"
 
 # --- deps (Debian/Ubuntu). On other distros install the equivalents. ---
 if command -v apt-get >/dev/null; then
-  sudo apt-get update
-  sudo apt-get install -y --no-install-recommends \
+  SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"   # root sandboxes have no sudo wrapper
+  $SUDO apt-get update
+  # kleaf host tools (rsync, perl) are REQUIRED — install them non-tolerantly first
+  $SUDO apt-get install -y --no-install-recommends rsync perl
+  $SUDO apt-get install -y --no-install-recommends \
     git curl python3 python-is-python3 build-essential \
-    bc bison flex libssl-dev libelf-dev zip unzip rsync perl ccache \
+    bc bison flex libssl-dev libelf-dev zip unzip ccache \
     openssl avbtool lz4 cpio || true
 fi
 # repo launcher
