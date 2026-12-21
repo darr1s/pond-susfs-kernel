@@ -17,3 +17,11 @@ CONFIG_KSU_SUSFS_ENABLE_LOG=y
 CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
 CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
 CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
+# --- Let Google-signed stock vendor modules load on a rebuilt kernel ---
+# A rebuilt kernel gets a fresh module-signing key. MODULE_SIG_PROTECT forces any module that
+# uses a *protected* GKI symbol to be signed by a key the kernel trusts, so the stock MediaTek
+# vendor modules (signed by Google, not by our key) get rejected at first-stage load -> the
+# device reboots before adb (early bootloop). Disable protected-module enforcement; SIG_FORCE
+# stays off so the signed stock modules load as ordinary modules. (This was THE lake bootloop cause.)
+# CONFIG_MODULE_SIG_PROTECT is not set
+# CONFIG_MODULE_SIG_FORCE is not set

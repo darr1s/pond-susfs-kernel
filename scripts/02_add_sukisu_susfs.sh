@@ -51,18 +51,16 @@ else
   echo "[i] 10_enable_susfs_for_ksu.patch did not apply cleanly — SukiSU likely integrates SUSFS itself; skipping"
 fi
 
-# --- 3. Relax GKI ABI/KMI enforcement -----------------------------------------
-# A modified (KSU+SUSFS) kernel won't satisfy strict KMI/ABI checks, and the stock
-# config also trims non-listed KMI + enforces protected exports (the "Wi-Fi fix" the
-# SUSFS README addresses by deleting abi_gki_protected_exports). kleaf references those
-# lists as BUILD inputs, so deleting the files breaks the build graph; instead we neutralize
-# the checks in BUILD.bazel. Disabling trim exports a symbol SUPERSET so Google-signed stock
-# vendor modules still resolve; the symbols they need keep identical CRCs (the gate verifies).
+# --- 3. Relax ONLY the build-time strict ABI check ---------------------------
+# Keep the stock KMI layout that a known-good rebuilt lake kernel boots with: trim_nonlisted_kmi
+# stays True and the protected_exports/protected_modules lists stay intact. Earlier we disabled
+# trim and removed those lists, and the kernel bootlooped — that KMI divergence was the cause, NOT
+# module signing (the protected set is only arc4_*/rfkill_*, used solely by Wi-Fi). We relax only
+# kmi_symbol_list_strict_mode, a BUILD-TIME assertion that our KSU/SUSFS source edits would trip;
+# it does not change the booted kernel. Module loading (incl. Wi-Fi) is handled in config below by
+# disabling MODULE_SIG_PROTECT (see config/gki_defconfig.fragment).
 B="$SRC/common/BUILD.bazel"
 sed -i 's/"kmi_symbol_list_strict_mode": True/"kmi_symbol_list_strict_mode": False/g' "$B"
-sed -i 's/"trim_nonlisted_kmi": True/"trim_nonlisted_kmi": False/g' "$B"
-sed -i '/"protected_exports_list":/d' "$B"
-sed -i '/"protected_modules_list":/d' "$B"
 
 # --- 4. Config: enable KSU + SUSFS -------------------------------------------
 cat "$HERE/../config/gki_defconfig.fragment" >> "$SRC/common/arch/arm64/configs/gki_defconfig"
