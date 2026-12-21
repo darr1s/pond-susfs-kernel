@@ -1,0 +1,4 @@
+*.img
+!/.gitkeep
+out/
+lake-build/

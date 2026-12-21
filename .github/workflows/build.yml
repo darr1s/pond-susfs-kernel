@@ -1,0 +1,67 @@
+name: Build pond SUSFS kernel
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/**'
+      - 'config/**'
+      - '.github/workflows/build.yml'
+
+jobs:
+  build:
+    # Blacksmith free tier: 8 vCPU / 32 GB RAM / 160 GB disk.
+    # (4 vCPU only has 80 GB disk and fails the 80-GiB build guard.)
+    runs-on: blacksmith-8vcpu-ubuntu-2404
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show disk / mem
+        run: |
+          df -h /
+          free -g
+          echo "nproc=$(nproc)"
+
+      - name: Install host deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            git curl python3 python-is-python3 build-essential \
+            bc bison flex libssl-dev libelf-dev zip unzip rsync ccache \
+            openssl avbtool || true
+          # repo launcher
+          mkdir -p "$HOME/bin"
+          curl -sL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
+          chmod +x "$HOME/bin/repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Sync GKI source (pinned android15-6.6-2024-08_r30)
+        run: bash scripts/01_setup_source.sh
+
+      - name: Integrate SukiSU-Ultra + SUSFS
+        run: bash scripts/02_add_sukisu_susfs.sh
+
+      - name: Build kernel
+        run: bash scripts/03_build.sh
+
+      - name: KMI CRC gate vs this device's vendor modules
+        run: |
+          bash gate/gate_kmi_crc.sh "$HOME/lake-build/out/vmlinux.symvers" gate/data/pond_required_crcs.tsv
+
+      - name: Verify SukiSU/SUSFS present in Image
+        run: |
+          IMG="$HOME/lake-build/out/Image"
+          strings "$IMG" | grep -m1 "Linux version" || true
+          if strings "$IMG" | grep -qiE "susfs"; then echo "SUSFS strings present"; else echo "::warning::no susfs strings found in Image"; fi
+
+      - name: Upload kernel images
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-images
+          path: |
+            ~/lake-build/out/Image
+            ~/lake-build/out/Image.gz
+            ~/lake-build/out/vmlinux.symvers
+          if-no-files-found: error

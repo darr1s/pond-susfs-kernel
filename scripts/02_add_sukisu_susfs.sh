@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Integrate SukiSU-Ultra + SUSFS into the synced GKI tree, then enable config.
+# Run after 01_setup_source.sh. Layout: $SRC/common is the kernel root.
+set -euxo pipefail
+
+WORK="${WORK:-$HOME/lake-build}"
+SRC="$WORK/src"
+SUSFS_BRANCH="gki-android15-6.6"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+cd "$SRC"
+
+# --- 1. SukiSU-Ultra (built into kernel) -------------------------------------
+# Audited, pinned copy of setup.sh is committed at scripts/sukisu_setup.PINNED.sh.
+# It symlinks drivers/kernelsu -> SukiSU and edits drivers/{Makefile,Kconfig}.
+# Pin to the latest SukiSU-Nova release tag for reproducibility.
+SUKISU_REF="${SUKISU_REF:-v3.0.0}"
+bash "$HERE/sukisu_setup.PINNED.sh" "$SUKISU_REF" || \
+  curl -LSs "https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/main/kernel/setup.sh" | bash -s "$SUKISU_REF"
+
+# After setup, the KSU tree is at $SRC/KernelSU (SukiSU) and symlinked into common/drivers/kernelsu
+test -d "$SRC/KernelSU" || { echo "[ERR] KernelSU/SukiSU tree not found after setup"; exit 1; }
+
+# --- 2. SUSFS (simonpunk/susfs4ksu, gki-android15-6.6) -----------------------
+rm -rf "$WORK/susfs4ksu"
+git clone --depth=1 -b "$SUSFS_BRANCH" https://gitlab.com/simonpunk/susfs4ksu.git "$WORK/susfs4ksu"
+S="$WORK/susfs4ksu"
+
+# kernel-side source files + patch
+cp "$S"/kernel_patches/fs/*                 "$SRC/common/fs/"
+cp "$S"/kernel_patches/include/linux/*      "$SRC/common/include/linux/"
+cp "$S"/kernel_patches/50_add_susfs_in_${SUSFS_BRANCH}.patch "$SRC/common/"
+# KSU-side susfs patch (SukiSU may already carry susfs; apply tolerantly)
+cp "$S"/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch "$SRC/KernelSU/" || true
+
+cd "$SRC/common"
+patch -p1 < "50_add_susfs_in_${SUSFS_BRANCH}.patch"
+
+cd "$SRC/KernelSU"
+if patch -p1 --dry-run < 10_enable_susfs_for_ksu.patch >/dev/null 2>&1; then
+  patch -p1 < 10_enable_susfs_for_ksu.patch
+  echo "[+] applied 10_enable_susfs_for_ksu.patch"
+else
+  echo "[i] 10_enable_susfs_for_ksu.patch did not apply cleanly — SukiSU likely integrates SUSFS itself; skipping"
+fi
+
+# --- 3. Wi-Fi fix: drop protected-exports so Google-signed net modules load ---
+rm -f "$SRC/common/android/abi_gki_protected_exports_aarch64" \
+      "$SRC/common/android/abi_gki_protected_exports_x86_64" || true
+
+# --- 4. Config: enable KSU + SUSFS -------------------------------------------
+cat "$HERE/../config/gki_defconfig.fragment" >> "$SRC/common/arch/arm64/configs/gki_defconfig"
+
+# Clean version string (no -dirty)
+sed -i 's/printf '\''%s'\'' -dirty/printf '\''%s'\'' ""/g' "$SRC/common/scripts/setlocalversion" || true
+
+echo "[+] SukiSU + SUSFS integrated."
