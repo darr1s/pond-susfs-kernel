@@ -16,7 +16,7 @@ if command -v apt-get >/dev/null; then
   sudo apt-get update
   sudo apt-get install -y --no-install-recommends \
     git curl python3 python-is-python3 build-essential \
-    bc bison flex libssl-dev libelf-dev zip unzip rsync ccache \
+    bc bison flex libssl-dev libelf-dev zip unzip rsync perl ccache \
     openssl avbtool lz4 cpio || true
 fi
 # repo launcher
